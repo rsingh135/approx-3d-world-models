@@ -1,0 +1,21 @@
+Bootstrap: docker
+From: carlasim/carla:0.9.15
+
+# CARLA server (-RenderOffScreen) + Python client in one image.
+%post
+  export DEBIAN_FRONTEND=noninteractive
+  echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4   # build hosts (adroit-vis) have no IPv6 route
+  echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99sandbox        # no fakeroot helper here; apt cannot drop to _apt
+  apt-get update && apt-get install -y --no-install-recommends python3.8 python3-pip libjpeg-turbo8 libtiff5 \
+    && rm -rf /var/lib/apt/lists/*
+  # bionic's pip is too old to see 0.9.15's manylinux wheels; upgrade it first, then fall back to
+  # the wheel shipped inside the image if PyPI still has nothing for this interpreter.
+  python3.8 -m pip install --no-cache-dir --upgrade pip setuptools wheel
+  python3.8 -m pip install --no-cache-dir "carla==0.9.15" \
+    || python3.8 -m pip install --no-cache-dir /home/carla/PythonAPI/carla/dist/carla-0.9.15-cp38-*.whl
+  python3.8 -m pip install --no-cache-dir "numpy<2" pyyaml networkx shapely av imageio scipy
+
+%environment
+  export CARLA_ROOT=/home/carla
+  export PYTHONPATH=/home/carla/PythonAPI/carla:$PYTHONPATH
+  export W3D_IN_CONTAINER=1

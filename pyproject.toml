@@ -1,0 +1,60 @@
+[project]
+name = "w3d"
+version = "0.1.0"
+description = "Approximate 3D representations for world models: multi-environment study built on PERSIST"
+readme = "README.md"
+# Matches third_party/PERSIST (requires-python ==3.11.*) so both share one environment on the cluster.
+requires-python = "==3.11.*"
+dependencies = [
+    "numpy>=1.26,<2",
+    "pyyaml>=6.0",
+    "scipy>=1.13",
+    "imageio>=2.37",
+    "imageio-ffmpeg>=0.6",
+    "av>=12",
+]
+
+[project.scripts]
+w3d = "w3d.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+# GPU stack for label estimation, training and evaluation (cluster only).
+# PERSIST itself is installed from third_party/PERSIST by slurm/setup_env.sh.
+gpu = [
+    "torch==2.7.1",
+    "torchvision==0.22.1",
+    "lpips>=0.1.4",
+    "scikit-learn>=1.5",
+    "safetensors>=0.4",
+    "huggingface-hub>=0.24",
+]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu126", group = "gpu" }]
+torchvision = [{ index = "pytorch-cu126", group = "gpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/w3d"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["third_party"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]

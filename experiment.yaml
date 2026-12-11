@@ -1,0 +1,98 @@
+# One orx node = one committed version of this file. The run command (`bash run.sh`) never changes.
+# Change the knobs here (or code), commit, then `orx exp run <node>`. See RESEARCH.md.
+
+name: smoke-synthetic
+stage: smoke            # one or a list of: smoke collect labels label_eval pixel_vae export train eval
+env: synthetic          # synthetic | luanti | habitat | carla | realvideo
+seed: 0
+
+data:                   # episodes per split (cached by content hash of env settings + counts)
+  train: 4
+  val: 2
+  test: 2
+  seed: 0
+
+# Label variant: a preset (V0..V5) or {preset: Vk, <overrides>}; see `w3d presets`.
+label: V2
+
+semantics:              # DINOv2 codebook for `semantics: dino` variants
+  model: dinov2_vitb14
+  resolution: 224
+  k: 64
+  fit_episodes: 50
+  frame_stride: 8
+
+label_eval:
+  split: val
+
+train:                  # PERSIST components, trained in this order on the exported train split
+  gpus: 1
+  pipeline: pipelines/persist_S_pipeline   # architecture + samplers; class count, grid, actions and
+                                           # frame size are overridden from the export (persist_train)
+  components:           # args go verbatim to PERSIST's tyro CLIs after the architecture flags
+    vae_pixel: {pretrained: true}   # never sees 3D labels. pretrained: PERSIST-team weights; or
+                                    # {finetune: true, args: [...]} + the pixel_vae stage (w3d/pixel_vae.py)
+    vae_voxel: {args: [--total-steps, 20000, --batch-size, 4]}
+    latents: {}                     # encode voxel/pixel latents with the two VAEs + normalisation stats
+    diffuser_voxel: {args: [--total-steps, 20000, --batch-size, 2]}
+    camera: {args: [--total-steps, 20000, --batch-size, 2]}
+    diffuser_pixel: {args: [--total-steps, 20000, --batch-size, 1]}
+
+eval:
+  checkpoints: pretrained          # pretrained (PERSIST-team) | trained (this node's train stage)
+  pipeline_variant: S
+  num_frames: 256
+  horizons: [16, 64, 256]
+  lpips: true
+  revisit: {radius_voxels: 4, max_angle_deg: 30, min_gap: 16}
+  geometry_backend: {backend: vggt_omega}   # independent of the label backend (da3)
+  # frame-aligned protocol: GT camera + recorded frame 0; without these run_inference.py samples a
+  # new scene and frame-aligned PSNR sits at ~12 dB (see luanti-persist-gtcam vs gtcam-x0)
+  args: [--use-camera-gt, --include-initial-pixel-frame, --include-initial-voxel-frame]
+
+envs:
+  synthetic:
+    episode_len: 32
+    height: 48
+    width: 48
+    grid_dims: [24, 24, 12]
+  luanti:
+    source: craftium              # craftium | hf_eval_sample | existing
+    raw_dir: ${W3D_ROOT}/raw/luanti
+    env_id: OpenWorldCreative-v0
+    split_fractions: [0.8, 0.1, 0.1]  # disjoint shuffled pools when source is a fixed level set
+    episode_len: 400
+    render_gt_depth: true
+    ray_step: 0.1
+    workers: 32
+  habitat:
+    scenes_dir: ${W3D_ROOT}/data/hm3d/train
+    scene_dataset_config: null
+    scene_glob: "*/*.basis.glb"
+    episode_len: 400
+    height: 256
+    width: 256
+    hfov: 90
+    voxel_size: 0.1
+    grid_dims: [48, 48, 32]
+    num_categories: 41
+  carla:
+    host: 127.0.0.1
+    port: 2000
+    episode_len: 400
+    height: 256
+    width: 256
+    fov: 90
+    voxel_size: 0.5
+    grid_dims: [96, 96, 32]
+    max_depth: 80
+    dt: 0.025             # 40 Hz sim ticks; with 10 km/h ~0.07 m of camera motion per frame (Luanti ~0.04).
+    target_speed_kmh: 10  # 10 Hz at 20 km/h moved 0.54 m/frame: rollouts never beat repeating the last frame
+    collector_version: 4  # cache key: 2 = agent built after warmup, lights ignored, ego car masked;
+                          # 3 = per-episode RNG (resumable after a simulator crash);
+                          # 4 = agent PID dt = sim dt, warmup in seconds
+  realvideo:
+    source: posed_dir             # posed_dir (ScanNet++ converted) | re10k
+    root: ${W3D_ROOT}/data/scannetpp_posed
+    voxel_size: 0.1
+    grid_dims: [48, 48, 32]

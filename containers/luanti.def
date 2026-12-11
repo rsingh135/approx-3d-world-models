@@ -1,0 +1,28 @@
+Bootstrap: docker
+From: nvidia/cuda:12.6.3-cudnn-devel-ubuntu22.04
+
+# Craftium/Luanti data generation for PERSIST (follows third_party/PERSIST/README.md, Ubuntu 22.04).
+# The image carries its own Python env (not the /scratch venv) so the simulator's system libs and
+# Python deps stay together.
+
+%post
+  export DEBIAN_FRONTEND=noninteractive
+  echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4   # build hosts (adroit-vis) have no IPv6 route
+  apt-get update && apt-get install -y --no-install-recommends \
+    git curl ca-certificates g++ make libc6-dev cmake fontconfig libpng-dev libjpeg-dev libgl1-mesa-dev \
+    libgles2-mesa-dev libsqlite3-dev libglfw3-dev libogg-dev libvorbis-dev libopenal-dev \
+    libcurl4-gnutls-dev libfreetype6-dev zlib1g-dev libgmp-dev libjsoncpp-dev libzstd-dev \
+    libluajit-5.1-dev gettext libsdl2-dev libpython3-dev xvfb ffmpeg
+  cd /tmp && git clone https://github.com/libsdl-org/SDL.git SDL2 && cd SDL2 && git checkout release-2.28.5 \
+    && mkdir build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \
+    && make -j"$(nproc)" && make install && ldconfig && cd / && rm -rf /tmp/SDL2
+  curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+  git clone https://github.com/francelico/PERSIST /opt/PERSIST
+  cd /opt/PERSIST && git checkout b37a211667b9c2fb27174790f517cc7019cf103b && git submodule update --init --recursive
+  UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --group cu --group env
+  uv pip install --python /opt/venv/bin/python pyyaml av "imageio>=2.37" scipy
+
+%environment
+  export PATH=/opt/venv/bin:$PATH
+  export PERSIST_DIR=/opt/PERSIST
+  export W3D_IN_CONTAINER=1

@@ -1,0 +1,17 @@
+Bootstrap: docker
+From: nvidia/cuda:12.6.3-cudnn-runtime-ubuntu22.04
+
+# habitat-sim (headless, EGL) for HM3D/Replica episode collection.
+%post
+  export DEBIAN_FRONTEND=noninteractive
+  echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4   # build hosts (adroit-vis) have no IPv6 route
+  apt-get update && apt-get install -y --no-install-recommends curl ca-certificates libegl1 libgl1 libglib2.0-0 git
+  curl -L https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh -o /tmp/mf.sh
+  bash /tmp/mf.sh -b -p /opt/conda && rm /tmp/mf.sh
+  /opt/conda/bin/conda create -y -n hab python=3.9
+  /opt/conda/bin/conda install -y -n hab -c aihabitat -c conda-forge habitat-sim=0.3.3 headless withbullet
+  /opt/conda/envs/hab/bin/pip install "numpy<2" pyyaml trimesh av imageio scipy
+
+%environment
+  export PATH=/opt/conda/envs/hab/bin:$PATH
+  export W3D_IN_CONTAINER=1

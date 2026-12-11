@@ -1,0 +1,17 @@
+.venv/
+.cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+outputs/
+*.sif
+
+# local secrets
+.env
+
+# data and private documents: never commit
+gta/
+*.zip
+*.pdf
+.DS_Store
